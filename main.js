@@ -12,28 +12,29 @@ const brown = 0x442521,
 const fir = [0x51866b, 0x629879, 0x78a987];
 // Keep IDs stable when reordering or removing entries. Use short letters/digits.
 // cup is [right, up] in scene units, relative to the lower chest. Try steps of 0.05.
+// mouth is the sip height as a fraction of the visible artwork, measured from the feet.
 // Supply transparent, losslessly compressed PNGs. Only the active image goes to the GPU.
 const animals = [
-  { id: '01', image: './public/animals/animal-01.png', cup: [0, 0] },
-  { id: '02', image: './public/animals/animal-02.png', cup: [0, 0] },
-  { id: '03', image: './public/animals/animal-03.png', cup: [0, 0] },
-  { id: '04', image: './public/animals/animal-04.png', cup: [0, 0] },
-  { id: '05', image: './public/animals/animal-05.png', cup: [0, 0] },
-  { id: '06', image: './public/animals/animal-06.png', cup: [0, 0] },
-  { id: '07', image: './public/animals/animal-07.png', cup: [0, 0] },
-  { id: '08', image: './public/animals/animal-08.png', cup: [0, 0] },
-  { id: '09', image: './public/animals/animal-09.png', cup: [0, 0] },
-  { id: '10', image: './public/animals/animal-10.png', cup: [0, 0] },
-  { id: '11', image: './public/animals/animal-11.png', cup: [0, 0] },
-  { id: '12', image: './public/animals/animal-12.png', cup: [0, 0] },
-  { id: '13', image: './public/animals/animal-13.png', cup: [0, 0] },
-  { id: '14', image: './public/animals/animal-14.png', cup: [0, 0] },
-  { id: '15', image: './public/animals/animal-15.png', cup: [0, 0] },
-  { id: '16', image: './public/animals/animal-16.png', cup: [0, 0] },
-  { id: '17', image: './public/animals/animal-17.png', cup: [0, 0] },
-  { id: '18', image: './public/animals/animal-18.png', cup: [0, 0] },
-  { id: '19', image: './public/animals/animal-19.png', cup: [0, 0] },
-  { id: '20', image: './public/animals/animal-20.png', cup: [0, 0] },
+  { id: '01', image: './public/animals/animal-01.png', cup: [0.1, 0.01], mouth: 0.46 },
+  { id: '02', image: './public/animals/animal-02.png', cup: [0.05, 0.06], mouth: 0.54 },
+  { id: '03', image: './public/animals/animal-03.png', cup: [0.04, 0.05], mouth: 0.53 },
+  { id: '04', image: './public/animals/animal-04.png', cup: [0.02, 0.12], mouth: 0.54 },
+  { id: '05', image: './public/animals/animal-05.png', cup: [-0.04, -0.05], mouth: 0.51 },
+  { id: '06', image: './public/animals/animal-06.png', cup: [0, 0.01], mouth: 0.53 },
+  { id: '07', image: './public/animals/animal-07.png', cup: [0.03, 0.02], mouth: 0.46 },
+  { id: '08', image: './public/animals/animal-08.png', cup: [0.03, -0.08], mouth: 0.42 },
+  { id: '09', image: './public/animals/animal-09.png', cup: [0, 0.06], mouth: 0.53 },
+  { id: '10', image: './public/animals/animal-10.png', cup: [0, 0.01], mouth: 0.49 },
+  { id: '11', image: './public/animals/animal-11.png', cup: [0, -0.17], mouth: 0.41 },
+  { id: '12', image: './public/animals/animal-12.png', cup: [0, 0.07], mouth: 0.47 },
+  { id: '13', image: './public/animals/animal-13.png', cup: [0, 0.03], mouth: 0.51 },
+  { id: '14', image: './public/animals/animal-14.png', cup: [0, 0.04], mouth: 0.5 },
+  { id: '15', image: './public/animals/animal-15.png', cup: [0, 0.14], mouth: 0.57 },
+  { id: '16', image: './public/animals/animal-16.png', cup: [0.12, 0], mouth: 0.48 },
+  { id: '17', image: './public/animals/animal-17.png', cup: [-0.01, -0.13], mouth: 0.35 },
+  { id: '18', image: './public/animals/animal-18.png', cup: [0.02, -0.02], mouth: 0.49 },
+  { id: '19', image: './public/animals/animal-19.png', cup: [0, 0.12], mouth: 0.58 },
+  { id: '20', image: './public/animals/animal-20.png', cup: [-0.03, -0.15], mouth: 0.43 },
 ];
 const flavors = [
   ['Coffee', 0x75402c],
@@ -552,7 +553,7 @@ const art = add(portrait, new T.Mesh(new T.PlaneGeometry(1, 1), artMaterial));
 portrait.visible = false;
 art.renderOrder = 1;
 const tray = group(body);
-tray.scale.setScalar(1.32);
+tray.scale.setScalar(1.15);
 const missing = new Set(),
   images = new Map();
 let active = null,
@@ -1170,12 +1171,14 @@ function animate() {
   portrait.rotation.z = 0.018 * sin(t * 0.9) + 0.036 * happy;
   const [dx, dy] = active?.cup || [0, 0];
   const h = tray.userData.height || 0;
+  const rest = h * 0.32 + dy;
+  const rim = h * (active?.mouth ?? 0.48) - 0.12 - (extras[1].visible ? 0.11 : 0);
   tray.position.set(
     dx - 0.012 * sin(t * 0.9),
-    active ? h * 0.34 + dy + 0.014 * breath + 0.15 * h * sip : 0.69,
+    active ? T.MathUtils.lerp(rest, Math.max(rest, rim), sip) + 0.014 * breath : 0.69,
     0.86,
   );
-  tray.rotation.x = view.angle + 0.075 + 0.115 * sip;
+  tray.rotation.x = view.angle + 0.075 - 0.12 * sip;
   steam.forEach((o, i) => {
     const u = (t * 0.42 + i * 0.5 + 0.18) % 1;
     o.position.set((i - 0.5) * 0.15 + 0.022 * sin(7 * u), 0.052 + u * 0.38, 0.085);
