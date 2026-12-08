@@ -200,3 +200,12 @@ img {
   opacity: 1;
   pointer-events: auto;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  #stage canvas {
+    transition: opacity 0.38s ease;
+  }
+  #stage.loading canvas {
+    opacity: 0.64;
+  }
+}

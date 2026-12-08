@@ -1,4 +1,4 @@
-import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import * as T from 'three';
 
 // Palette and picker order. Keep existing indices stable for shared cards.
 const red = 0xd94349,
@@ -10,31 +10,33 @@ const brown = 0x442521,
   biscuit = 0xc97a39,
   white = 0xfffaf0;
 const fir = [0x51866b, 0x629879, 0x78a987];
-// Keep IDs stable when reordering or removing entries. Use short letters/digits.
-// cup is [right, up] in scene units, relative to the lower chest. Try steps of 0.05.
-// mouth is the sip height as a fraction of the visible artwork, measured from the feet.
-// Supply transparent, losslessly compressed PNGs. Only the active image goes to the GPU.
+// Character settings. All models are centered and grounded at height 3.12 × scale.
+// cup.mode: auto finds CoffeeSurface, Cup or Mug. held forces contents only.
+// fallback forces the site's cup and saucer. node can name a custom cup mesh or bone.
+// offset = [right, up, toward camera] in normalized scene units, rotation = XYZ degrees.
+// cup.scale multiplies the estimated rim diameter. Keep IDs stable for saved links.
 const animals = [
-  { id: '01', image: './public/animals/animal-01.png', cup: [0.1, 0.01], mouth: 0.46 },
-  { id: '02', image: './public/animals/animal-02.png', cup: [0.05, 0.06], mouth: 0.54 },
-  { id: '03', image: './public/animals/animal-03.png', cup: [0.04, 0.05], mouth: 0.53 },
-  { id: '04', image: './public/animals/animal-04.png', cup: [0.02, 0.12], mouth: 0.54 },
-  { id: '05', image: './public/animals/animal-05.png', cup: [-0.04, -0.05], mouth: 0.51 },
-  { id: '06', image: './public/animals/animal-06.png', cup: [0, 0.01], mouth: 0.53 },
-  { id: '07', image: './public/animals/animal-07.png', cup: [0.03, 0.02], mouth: 0.46 },
-  { id: '08', image: './public/animals/animal-08.png', cup: [0.03, -0.08], mouth: 0.42 },
-  { id: '09', image: './public/animals/animal-09.png', cup: [0, 0.06], mouth: 0.53 },
-  { id: '10', image: './public/animals/animal-10.png', cup: [0, 0.01], mouth: 0.49 },
-  { id: '11', image: './public/animals/animal-11.png', cup: [0, -0.17], mouth: 0.41 },
-  { id: '12', image: './public/animals/animal-12.png', cup: [0, 0.07], mouth: 0.47 },
-  { id: '13', image: './public/animals/animal-13.png', cup: [0, 0.03], mouth: 0.51 },
-  { id: '14', image: './public/animals/animal-14.png', cup: [0, 0.04], mouth: 0.5 },
-  { id: '15', image: './public/animals/animal-15.png', cup: [0, 0.14], mouth: 0.57 },
-  { id: '16', image: './public/animals/animal-16.png', cup: [0.12, 0], mouth: 0.48 },
-  { id: '17', image: './public/animals/animal-17.png', cup: [-0.01, -0.13], mouth: 0.35 },
-  { id: '18', image: './public/animals/animal-18.png', cup: [0.02, -0.02], mouth: 0.49 },
-  { id: '19', image: './public/animals/animal-19.png', cup: [0, 0.12], mouth: 0.58 },
-  { id: '20', image: './public/animals/animal-20.png', cup: [-0.03, -0.15], mouth: 0.43 },
+  {
+    id: 'santa-cat',
+    file: './public/animals/santa-cat.glb',
+    sticker: '01',
+    scale: 1,
+    cup: { mode: 'auto', node: '', offset: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
+  },
+  {
+    id: 'reindeer',
+    file: './public/animals/reindeer.glb',
+    sticker: '12',
+    scale: 1,
+    cup: { mode: 'auto', node: '', offset: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
+  },
+  {
+    id: 'snowman-bear',
+    file: './public/animals/snowman-bear.glb',
+    sticker: '14',
+    scale: 1,
+    cup: { mode: 'auto', node: '', offset: [0, 0, 0], rotation: [0, 0, 0], scale: 1 },
+  },
 ];
 const flavors = [
   ['Coffee', 0x75402c],
@@ -80,13 +82,14 @@ const fresh = () => ({
 });
 
 // v2 stores a stable artwork ID, then topper, flavor, topping bits and ten slots.
-// Old procedural characters have no exact artwork equivalent. Open those links as new scenes.
+// Numeric IDs 01–20 are legacy sticker postcards.
 function encodeCard(d) {
   return '#card=2.' + d.animal + '.' + d.star + d.drink + d.bits.toString(32) + d.items.join('');
 }
 function decodeCard(hash) {
   const match = /^#card=2\.([a-zA-Z0-9-]{1,32})\.([0-3][0-4][0-9a-v][0-9]{10})$/.exec(hash);
-  if (!match || !animals.some((a) => a.id === match[1])) return null;
+  if (!match || (!animals.some((a) => a.id === match[1]) && !/^(0[1-9]|1[0-9]|20)$/.test(match[1])))
+    return null;
   const [, animal, s] = match;
   return {
     animal,
@@ -539,67 +542,269 @@ function topping(p, id) {
       ball(g, biscuit, cos(a) * r, 0.012, sin(a) * r, 0.012, 0.008, 0.015);
     }
   } else {
-    ball(g, biscuit, 0.34, -0.405, 0.21, 0.155, 0.045, 0.144);
-    for (let i = 0; i < 6; i++)
-      ball(g, brown, 0.34 + 0.09 * sin(i * 4), -0.365, 0.21 + 0.082 * cos(i * 4), 0.017);
+    ball(g, biscuit, 0, 0, 0, 0.155, 0.045, 0.144);
+    for (let i = 0; i < 6; i++) ball(g, brown, 0.09 * sin(i * 4), 0.04, 0.082 * cos(i * 4), 0.017);
   }
   return g;
 }
-// The plane pivots at the feet. Its unlit sRGB texture preserves the original colors.
-// The cup stays separate, so swapping a character never resets the drink.
-const portrait = group(body);
-const artMaterial = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
-const art = add(portrait, new T.Mesh(new T.PlaneGeometry(1, 1), artMaterial));
-portrait.visible = false;
-art.renderOrder = 1;
-const tray = group(body);
-tray.scale.setScalar(1.15);
-const missing = new Set(),
-  images = new Map();
+// Load each asset once. A failed model uses its matching original sticker.
+// Keep the Three.js loader optional so a failed add-on download cannot break the tree.
+const assets = new Map();
+const loader = import('three/addons/loaders/GLTFLoader.js')
+  .then(({ GLTFLoader }) => new GLTFLoader())
+  .catch(() => null);
+const portrait = group(body),
+  tray = group(body),
+  vessel = group(tray);
+tray.visible = false;
 let active = null,
   switching = false,
   swapStart = 0,
   pending = null;
+const vec = () => new T.Vector3();
+const cleanName = (o) =>
+  o.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/\d+$/, '');
 
-// Decode just the selected image and its two neighbors. Browser caching handles revisits.
-function loadImage(animal) {
-  if (missing.has(animal.id)) return Promise.resolve(null);
-  if (!images.has(animal.id)) {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = animal.image;
-    images.set(
-      animal.id,
-      img
-        .decode()
-        .then(() => img)
-        .catch(() => {
-          missing.add(animal.id);
-          return null;
-        }),
-    );
-  }
-  return images.get(animal.id);
+// A CoffeeSurface marker is the most precise option. Otherwise estimate the opening
+// from the top band of the cup mesh, excluding the lower handle and saucer.
+function opening(node) {
+  const box = new T.Box3().setFromObject(node, true);
+  if (box.isEmpty()) return null;
+  const band = new T.Box3(),
+    p = vec();
+  const cutoff = box.max.y - (box.max.y - box.min.y) * 0.055;
+  node.traverseVisible((mesh) => {
+    if (!mesh.isMesh) return;
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      if (p.y >= cutoff) band.expandByPoint(p);
+    }
+  });
+  const size = band.getSize(vec()),
+    center = band.getCenter(vec());
+  center.y = box.max.y + 0.003;
+  const diameter = Math.min(size.x, size.z);
+  return diameter > 0.01 ? { center, diameter } : null;
 }
-function neighbor(step) {
-  const i = animals.indexOf(active);
-  for (let n = 1; n < animals.length; n++) {
-    const a = animals[(i + step * n + animals.length) % animals.length];
-    if (!missing.has(a.id)) return a;
-  }
+
+// Keep the original world transform when attaching to a nonuniformly scaled animated node.
+function follow(object, anchor) {
+  object.updateWorldMatrix(true, false);
+  object.matrix.copy(anchor.matrixWorld).invert().multiply(object.matrixWorld);
+  object.matrixAutoUpdate = false;
+  anchor.add(object);
 }
-function preload() {
-  const keep = [active];
-  if (mode === 'coffee' && active) {
-    for (const step of [-1, 1]) {
-      const a = neighbor(step);
-      if (a) {
-        keep.push(a);
-        loadImage(a);
-      }
+
+// Everything is measured after normalization, before the character joins the scene.
+// Parenting to the cup (or a named bone) keeps the drink attached during animation.
+function fitCup(root, nodes, cup, depth, height) {
+  const marker = nodes.find((o) => cleanName(o) === 'coffeesurface');
+  const mug = nodes.find((o) => /^(coffee|tea|hotchocolate)?(cup|mug)(body|rim)?$/.test(cleanName(o)));
+  const named = cup.node && nodes.find((o) => o.name === cup.node);
+  const anchor = named || marker || mug;
+  const held = cup.mode !== 'fallback' && (cup.mode === 'held' || !!anchor);
+  const mount = group(root);
+  let scale = 1.1;
+  mount.position.set(0, height * 0.39, depth + 0.38);
+  if (held) {
+    // For a single merged character mesh, use held mode and tune offset from this estimate.
+    mount.position.set(0, height * 0.39, depth - 0.24);
+    const rim = anchor && opening(named || mug || anchor);
+    if (rim) {
+      mount.position.copy(rim.center);
+      scale = (rim.diameter * 0.86) / 0.624;
+    }
+    if (anchor && (anchor === marker || !rim)) {
+      anchor.getWorldPosition(mount.position);
+      anchor.getWorldQuaternion(mount.quaternion);
     }
   }
-  for (const id of images.keys()) if (!keep.some((a) => a?.id === id)) images.delete(id);
+  mount.position.add(vec().fromArray(cup.offset));
+  const tilt = new T.Euler(...cup.rotation.map(T.MathUtils.degToRad));
+  mount.quaternion.multiply(new T.Quaternion().setFromEuler(tilt));
+  mount.scale.setScalar(scale * cup.scale);
+  if (held && anchor) follow(mount, anchor);
+  const saucer = held && nodes.find((o) => /^(saucer|coaster|cupplate)$/.test(cleanName(o)));
+  let cookieMount;
+  if (saucer) {
+    const box = new T.Box3().setFromObject(saucer, true);
+    if (!box.isEmpty()) {
+      cookieMount = group(root);
+      box.getCenter(cookieMount.position);
+      cookieMount.position.x += box.getSize(vec()).x * 0.29;
+      cookieMount.position.z += box.getSize(vec()).z * 0.24;
+      cookieMount.position.y = box.max.y + 0.04 * scale * cup.scale;
+      cookieMount.scale.setScalar(scale * cup.scale);
+      follow(cookieMount, saucer);
+    }
+  }
+  return { mount, held, cookieMount };
+}
+
+function prepareModel(gltf, config) {
+  const root = new T.Group(),
+    model = gltf.scene,
+    nodes = [],
+    blinks = [];
+  root.add(model);
+  model.traverse((o) => {
+    nodes.push(o);
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    for (const [name, index] of Object.entries(o.morphTargetDictionary || {})) {
+      if (/blink|eyes?closed/i.test(name))
+        blinks.push({ o, index, rest: o.morphTargetInfluences[index] });
+    }
+  });
+  root.updateMatrixWorld(true);
+  const box = new T.Box3().setFromObject(model, true),
+    size = box.getSize(vec());
+  if (!Number.isFinite(size.y) || size.y <= 0) throw Error('No visible model height');
+  const height = 3.12 * config.scale,
+    factor = height / size.y;
+  // Use an outer transform so animation tracks keep their authored coordinates.
+  const fit = group(root);
+  fit.add(model);
+  fit.scale.setScalar(factor);
+  fit.position.copy(box.getCenter(vec())).multiplyScalar(-factor);
+  fit.position.y = -box.min.y * factor;
+  root.updateMatrixWorld(true);
+  const cup = fitCup(root, nodes, config.cup, (size.z * factor) / 2, height);
+  const head = nodes.find((o) => /^(mixamorig)?head(bone|joint)?$/.test(cleanName(o)));
+  // Prefer an authored idle loop. Otherwise play the supplied clips in sequence.
+  const clips = gltf.animations.filter((c) => c.duration > 0);
+  const idleClip = clips.find((c) => /idle|breath|rest/i.test(c.name));
+  const mixer = clips.length ? new T.AnimationMixer(model) : null;
+  if (mixer) {
+    let index = 0;
+    mixer.clipAction(idleClip || clips[0]).play();
+    if (!idleClip && clips.length > 1)
+      mixer.addEventListener('loop', ({ action }) => {
+        if (action.getClip() !== clips[index]) return;
+        index = (index + 1) % clips.length;
+        action.stop();
+        mixer.clipAction(clips[index]).reset().play();
+      });
+  }
+  return { config, root, ...cup, mixer, head, headRest: head?.quaternion.clone(), blinks };
+}
+
+async function loadSticker(config) {
+  const img = new Image();
+  img.src = './public/animals/animal-' + config.sticker + '.png';
+  await img.decode();
+  const box = bounds(img);
+  if (!box) throw Error('Empty sticker');
+  const { left, right, top, bottom } = box,
+    aspect = img.naturalWidth / img.naturalHeight;
+  const scale = Math.min(2.48 / ((right - left) * aspect), 3.16 / (bottom - top)) * config.scale;
+  const height = (bottom - top) * scale,
+    root = new T.Group();
+  const map = new T.Texture(img);
+  map.colorSpace = T.SRGBColorSpace;
+  map.needsUpdate = true;
+  const art = add(
+    root,
+    new T.Mesh(
+      new T.PlaneGeometry(1, 1),
+      new T.MeshBasicMaterial({
+        map,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    ),
+  );
+  art.renderOrder = 1;
+  art.scale.set(128 * aspect * scale, 128 * scale, 1);
+  art.position.set((64 - (left + right) / 2) * aspect * scale, (bottom - 64) * scale, 0);
+  art.userData.pixels = box.pixels;
+  const mount = group(root, 0, height * 0.33, 0.86);
+  mount.scale.setScalar(1.15);
+  return { config, root, mount, art, height };
+}
+function loadAnimal(config) {
+  if (!assets.has(config.id)) {
+    assets.set(
+      config.id,
+      (async () => {
+        if (config.file) {
+          try {
+            const gltfLoader = await loader;
+            if (gltfLoader) return prepareModel(await gltfLoader.loadAsync(config.file), config);
+          } catch (error) {
+            console.warn('Using sticker for ' + config.id, error);
+          }
+        }
+        try {
+          return await loadSticker(config);
+        } catch (error) {
+          console.warn('Missing sticker for ' + config.id, error);
+          return null;
+        }
+      })(),
+    );
+  }
+  return assets.get(config.id);
+}
+function showAnimal(next) {
+  active?.root.removeFromParent();
+  active = next;
+  design.animal = next.config.id;
+  portrait.add(next.root);
+  next.mount.add(tray);
+  tray.visible = true;
+  vessel.visible = !next.held;
+  // A model with no saucer gets its cookie tucked into the rim.
+  const cookie = extras[4];
+  (next.cookieMount || tray).add(cookie);
+  cookie.rotation.set(0, 0, 0);
+  if (next.cookieMount) cookie.position.set(0, 0, 0);
+  else if (next.held) {
+    cookie.position.set(0.19, 0.075, 0.09);
+    cookie.rotation.x = 1.16;
+  } else cookie.position.set(0.34, -0.405, 0.21);
+  canvas.setAttribute('aria-label', 'Christmas tree and ' + design.animal + ' with coffee');
+}
+async function selectAnimal(step = 0) {
+  if (switching) return;
+  switching = true;
+  stage.classList.add('loading');
+  const index = animals.findIndex((a) => a.id === design.animal);
+  // Old numeric postcards still show the original sticker, even after the GLBs arrive.
+  let next =
+    index < 0 ? await loadAnimal({ id: design.animal, sticker: design.animal, scale: 1 }) : null;
+  if (index >= 0) {
+    for (let n = step ? 1 : 0; n < animals.length && !next; n++) {
+      const i = (index + (step || 1) * n + animals.length) % animals.length;
+      next = await loadAnimal(animals[i]);
+      if (mode === 'received') break;
+    }
+  }
+  stage.classList.remove('loading');
+  if (!next && mode === 'received') {
+    history.replaceState(null, '', location.pathname + location.search);
+    location.reload();
+    return;
+  }
+  if (next && step && !reduce) {
+    pending = next;
+    swapStart = now();
+    return;
+  }
+  if (next) {
+    showAnimal(next);
+    if (step) changed = true;
+  } else if (!active) {
+    body.add(tray);
+    tray.visible = true;
+    tray.position.set(0, 0.7, 0);
+  }
+  switching = false;
+  buildUI();
 }
 
 // Measure transparent margins at thumbnail size. Only the plane placement changes.
@@ -624,74 +829,7 @@ function bounds(img) {
     }
   return right > left ? { left, right, top, bottom, pixels } : null;
 }
-// A faint cream fringe follows the PNG alpha, leaving opaque artwork untouched.
-artMaterial.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    '#include <map_fragment>',
-    `
-    vec4 ink=texture2D(map,vMapUv);
-    vec2 d=vec2(.003,0.);
-    float edge=(texture2D(map,vMapUv+d.xy).a+texture2D(map,vMapUv-d.xy).a+
-                texture2D(map,vMapUv+d.yx).a+texture2D(map,vMapUv-d.yx).a)*.065*(1.-ink.a);
-    diffuseColor=vec4((ink.rgb*ink.a+vec3(1.,.9,.78)*edge)/max(.00001,ink.a+edge),ink.a+edge);
-  `,
-  );
-};
-function showAnimal({ animal, img, box }) {
-  const { left, right, top, bottom } = box;
-  const aspect = img.naturalWidth / img.naturalHeight;
-  const scale = Math.min(2.48 / ((right - left) * aspect), 3.16 / (bottom - top));
-  const height = (bottom - top) * scale;
-  art.scale.set(128 * aspect * scale, 128 * scale, 1);
-  art.position.set((64 - (left + right) / 2) * aspect * scale, (bottom - 64) * scale, 0);
-  artMaterial.map?.dispose();
-  artMaterial.map = new T.Texture(img);
-  artMaterial.map.colorSpace = T.SRGBColorSpace;
-  artMaterial.map.needsUpdate = true;
-  artMaterial.needsUpdate = true;
-  art.userData.pixels = box.pixels;
-  active = animal;
-  design.animal = animal.id;
-  tray.userData.height = height;
-  portrait.visible = true;
-  canvas.setAttribute('aria-label', 'Christmas tree and character ' + animal.id + ' with coffee');
-  preload();
-}
-async function selectAnimal(step = 0) {
-  if (switching) return;
-  switching = true;
-  let animal = step ? neighbor(step) : animals.find((a) => a.id === design.animal);
-  while (animal) {
-    const img = await loadImage(animal);
-    const box = img && bounds(img);
-    if (box) {
-      const next = { animal, img, box };
-      if (step && !reduce) {
-        pending = next;
-        swapStart = now();
-        return; // animate() exchanges textures at the smallest point of the pop.
-      }
-      showAnimal(next);
-      if (step) changed = true;
-      break;
-    }
-    missing.add(animal.id);
-    if (mode === 'received') {
-      // Never substitute a different character in someone's postcard.
-      history.replaceState(null, '', location.pathname + location.search);
-      design = fresh();
-      setStar();
-      slots.forEach((_, j) => setSlot(j));
-      extras.forEach((o) => (o.visible = false));
-      enter('home');
-    }
-    const available = animals.filter((a) => !missing.has(a.id));
-    animal = step ? neighbor(step) : available[Math.floor(Math.random() * available.length)];
-  }
-  switching = false;
-  buildUI();
-}
-ball(tray, cream, 0, -0.485, 0, 0.563, 0.052, 0.477);
+ball(vessel, cream, 0, -0.485, 0, 0.563, 0.052, 0.477);
 const cupProfile = [
   [0, -0.448],
   [0.184, -0.448],
@@ -704,15 +842,15 @@ const cupProfile = [
   [0, -0.09],
 ];
 mesh(
-  tray,
+  vessel,
   new T.LatheGeometry(
     cupProfile.map((v) => new T.Vector2(...v)),
     48,
   ),
   mint,
 );
-mesh(tray, new T.TorusGeometry(0.134, 0.042, 12, 32), mint, 0.352, -0.161, 0.082);
-heart(tray, cream, 0.105, 0, -0.208, 0.333);
+mesh(vessel, new T.TorusGeometry(0.134, 0.042, 12, 32), mint, 0.352, -0.161, 0.082);
+heart(vessel, cream, 0.105, 0, -0.208, 0.333);
 const liquid = new T.MeshStandardMaterial({ color: flavors[design.drink][1], roughness: 0.55 });
 ball(tray, liquid, 0, -0.018, 0, 0.312, 0.022, 0.312);
 const extras = toppings.map((_, i) => topping(tray, i));
@@ -820,7 +958,7 @@ function enter(next) {
   canvas.style.cursor = '';
   document.body.className = card() ? 'card' : editing() ? 'edit' : '';
   buildUI();
-  if (active) preload();
+
   if (card()) hints.forEach((g) => (g.visible = false));
   resize();
 }
@@ -876,7 +1014,7 @@ function buildUI() {
       button(targets, 'Decorate tree', '', () => enter('tree'));
       button(targets, 'Customize coffee', '', () => enter('coffee'));
     } else {
-      if (mode === 'coffee' && active && neighbor(1)) {
+      if (mode === 'coffee' && active && animals.length > 1) {
         for (const step of [-1, 1]) {
           const arrow = button(
             targets,
@@ -969,10 +1107,10 @@ function hit(e) {
   const hits = ray.intersectObjects(meshes, false);
   for (const h of hits) {
     // Ignore transparent padding around the sticker when picking the character.
-    if (h.object === art) {
+    if (h.object === active?.art) {
       const x = Math.min(127, Math.floor(h.uv.x * 128));
       const y = Math.min(127, Math.floor((1 - h.uv.y) * 128));
-      if (art.userData.pixels[(y * 128 + x) * 4 + 3] < 12) continue;
+      if (h.object.userData.pixels[(y * 128 + x) * 4 + 3] < 12) continue;
     }
     for (let o = h.object; o; o = o.parent) {
       if (mode === 'tree' && o.userData.slot !== undefined) return o.userData.slot;
@@ -1058,7 +1196,7 @@ function frame(v, aspect) {
   camera.left = -camera.right;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  body.quaternion.copy(camera.quaternion);
+  if (active?.art) active.root.quaternion.copy(camera.quaternion);
 }
 function screen(o, y = 0) {
   const q = o.localToWorld(new T.Vector3(0, y, 0)).project(camera);
@@ -1140,11 +1278,11 @@ function animate() {
     g.children[0].material.opacity = 0.52 * fade;
     g.scale.setScalar(fade * (0.81 + 0.19 * sin(t * 2 + i)));
   });
-  // Camera-facing artwork, with all motion anchored at the feet.
+  // Keep the origin at the feet. Only sticker fallbacks face the camera.
   const breath = sin(t * 1.8),
     bob = sin(t * 2.4);
   const happy = reduce ? 0 : sin(PI * clamp(age / 0.65, 0, 1));
-  const hopIdle = reduce ? 0 : Math.max(0, 1 - Math.abs((t % 14) - 10) / 0.38);
+  const hopIdle = reduce || active?.mixer ? 0 : Math.max(0, 1 - Math.abs((t % 14) - 10) / 0.38);
   body.position.y += 0.105 * happy + 0.066 * hopIdle * hopIdle;
   const phase = t % 9;
   const sip = reduce ? 0 : Math.max(0, cos((phase - 5) * 1.7)) ** 2 * (Math.abs(phase - 5) < 1 ? 1 : 0);
@@ -1167,18 +1305,24 @@ function animate() {
       buildUI();
     }
   }
-  portrait.scale.set(size * (1 - 0.009 * breath), size * (1 + 0.012 * breath + 0.005 * bob), 1);
-  portrait.rotation.z = 0.018 * sin(t * 0.9) + 0.036 * happy;
-  const [dx, dy] = active?.cup || [0, 0];
-  const h = tray.userData.height || 0;
-  const rest = h * 0.32 + dy;
-  const rim = h * (active?.mouth ?? 0.48) - 0.12 - (extras[1].visible ? 0.11 : 0);
-  tray.position.set(
-    dx - 0.012 * sin(t * 0.9),
-    active ? T.MathUtils.lerp(rest, Math.max(rest, rim), sip) + 0.014 * breath : 0.69,
-    0.86,
-  );
-  tray.rotation.x = view.angle + 0.075 - 0.12 * sip;
+  const idle = active && !active.mixer;
+  const stretch = idle ? 0.009 * breath + 0.004 * bob : 0;
+  portrait.scale.set(size * (1 - stretch * 0.5), size * (1 + stretch), size * (1 - stretch * 0.5));
+  portrait.rotation.z = (idle ? 0.017 * sin(t * 0.9) : 0) + 0.035 * happy;
+  if (active?.mixer && !reduce) active.mixer.update(dt);
+  if (active?.head && idle) {
+    active.head.quaternion.copy(active.headRest);
+    active.head.rotateZ(0.065 * sin(t * 0.83) * Math.max(0, sin(t * 0.34)));
+  }
+  if (idle && active.blinks) {
+    const blink = reduce ? 0 : Math.exp(-Math.pow((((t + 1) % 5.2) - 2) / 0.13, 2));
+    for (const { o, index, rest } of active.blinks)
+      o.morphTargetInfluences[index] = rest + (1 - rest) * blink;
+  }
+  if (active?.art) {
+    active.mount.position.y = active.height * (0.33 + 0.12 * sip) + 0.014 * breath;
+    active.mount.rotation.x = view.angle + 0.075 - 0.12 * sip;
+  }
   steam.forEach((o, i) => {
     const u = (t * 0.42 + i * 0.5 + 0.18) % 1;
     o.position.set((i - 0.5) * 0.15 + 0.022 * sin(7 * u), 0.052 + u * 0.38, 0.085);
@@ -1209,6 +1353,7 @@ function animate() {
 }
 enter(mode);
 selectAnimal();
+if (!incoming) for (const animal of animals) loadAnimal(animal);
 renderer.setAnimationLoop(animate);
 
 // Composite the transparent Three.js frame onto paper, without any controls.
