@@ -10,7 +10,31 @@ const brown = 0x442521,
   biscuit = 0xc97a39,
   white = 0xfffaf0;
 const fir = [0x51866b, 0x629879, 0x78a987];
-const animals = ['Bear', 'Cat', 'Bunny'];
+// Keep IDs stable when reordering or removing entries. Use short letters/digits.
+// cup is [right, up] in scene units, relative to the lower chest. Try steps of 0.05.
+// Supply transparent, losslessly compressed PNGs. Only the active image goes to the GPU.
+const animals = [
+  { id: '01', image: './public/animals/animal-01.png', cup: [0, 0] },
+  { id: '02', image: './public/animals/animal-02.png', cup: [0, 0] },
+  { id: '03', image: './public/animals/animal-03.png', cup: [0, 0] },
+  { id: '04', image: './public/animals/animal-04.png', cup: [0, 0] },
+  { id: '05', image: './public/animals/animal-05.png', cup: [0, 0] },
+  { id: '06', image: './public/animals/animal-06.png', cup: [0, 0] },
+  { id: '07', image: './public/animals/animal-07.png', cup: [0, 0] },
+  { id: '08', image: './public/animals/animal-08.png', cup: [0, 0] },
+  { id: '09', image: './public/animals/animal-09.png', cup: [0, 0] },
+  { id: '10', image: './public/animals/animal-10.png', cup: [0, 0] },
+  { id: '11', image: './public/animals/animal-11.png', cup: [0, 0] },
+  { id: '12', image: './public/animals/animal-12.png', cup: [0, 0] },
+  { id: '13', image: './public/animals/animal-13.png', cup: [0, 0] },
+  { id: '14', image: './public/animals/animal-14.png', cup: [0, 0] },
+  { id: '15', image: './public/animals/animal-15.png', cup: [0, 0] },
+  { id: '16', image: './public/animals/animal-16.png', cup: [0, 0] },
+  { id: '17', image: './public/animals/animal-17.png', cup: [0, 0] },
+  { id: '18', image: './public/animals/animal-18.png', cup: [0, 0] },
+  { id: '19', image: './public/animals/animal-19.png', cup: [0, 0] },
+  { id: '20', image: './public/animals/animal-20.png', cup: [0, 0] },
+];
 const flavors = [
   ['Coffee', 0x75402c],
   ['Mint', 0xa2edcb],
@@ -47,27 +71,28 @@ const slots = [
   [0, 1],
 ];
 const fresh = () => ({
-  animal: Math.floor(Math.random() * animals.length),
+  animal: animals[Math.floor(Math.random() * animals.length)]?.id,
   star: 0,
   drink: 0,
   bits: 0,
   items: slots.map(() => 0),
 });
 
-// v1 stores animal, topper, flavor, five topping bits, then one digit per slot.
-// Zero is an empty slot. Reject unsupported versions and out-of-range fields.
+// v2 stores a stable artwork ID, then topper, flavor, topping bits and ten slots.
+// Old procedural characters have no exact artwork equivalent. Open those links as new scenes.
 function encodeCard(d) {
-  return '#card=1' + d.animal + d.star + d.drink + d.bits.toString(32) + d.items.join('');
+  return '#card=2.' + d.animal + '.' + d.star + d.drink + d.bits.toString(32) + d.items.join('');
 }
 function decodeCard(hash) {
-  if (!/^#card=1[0-2][0-3][0-4][0-9a-v][0-9]{10}$/.test(hash)) return null;
-  const s = hash.slice(7);
+  const match = /^#card=2\.([a-zA-Z0-9-]{1,32})\.([0-3][0-4][0-9a-v][0-9]{10})$/.exec(hash);
+  if (!match || !animals.some((a) => a.id === match[1])) return null;
+  const [, animal, s] = match;
   return {
-    animal: +s[0],
-    star: +s[1],
-    drink: +s[2],
-    bits: parseInt(s[3], 32),
-    items: [...s.slice(4)].map(Number),
+    animal,
+    star: +s[0],
+    drink: +s[1],
+    bits: parseInt(s[2], 32),
+    items: [...s.slice(3)].map(Number),
   };
 }
 const incoming = decodeCard(location.hash);
@@ -78,10 +103,7 @@ let design = incoming || fresh(),
 const $ = (s) => document.querySelector(s),
   canvas = $('canvas'),
   stage = $('#stage');
-canvas.setAttribute(
-  'aria-label',
-  'A felt Christmas tree and a ' + animals[design.animal].toLowerCase() + ' drinking coffee',
-);
+canvas.setAttribute('aria-label', 'Christmas tree and coffee');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true });
 renderer.shadowMap.enabled = true;
@@ -187,7 +209,7 @@ function wool(o, n = 3000) {
   o.add(fibers);
   return o;
 }
-// Rounded, beveled felt cutouts for stars, hearts, cookies and cat ears.
+// Rounded, beveled felt cutouts for stars, hearts and cookies.
 function cut(p, c, points, depth, bevel, x = 0, y = 0, z = 0) {
   const path = new T.Shape(),
     mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -486,7 +508,7 @@ function setSlot(j, animate = false) {
 setStar();
 slots.forEach((_, j) => setSlot(j));
 
-// The saucer and both paws travel with the cup during a sip.
+// The saucer travels with the cup during a sip.
 function topping(p, id) {
   const g = group(p);
   if (id === 0) {
@@ -522,104 +544,151 @@ function topping(p, id) {
   }
   return g;
 }
-const fur = [0xe2ad77, 0xffe9ce, 0xfff3ed][design.animal];
-const head = group(body, 0, 1.88, 0),
-  eyes = [],
-  smiles = [];
-wool(ball(body, red, 0, 0.74, 0, 0.76, 0.76, 0.61), 6000);
-wool(ball(body, cream, 0, 0.34, 0, 0.743, 0.145, 0.596));
-wool(ball(head, fur, 0, 0, 0, 0.987, 0.847, 0.792), 12500);
-for (const s of [-1, 1]) {
-  const ear = group(head, s * (design.animal === 2 ? 0.48 : 0.72), 0.53, 0.015);
-  ear.rotation.z = -s * (design.animal === 2 ? 0.28 : 0.21);
-  if (design.animal === 1) {
-    ear.scale.x = s;
-    const tri = [
-      [-0.29, -0.2],
-      [0.27, -0.2],
-      [0.16, 0.54],
-      [-0.04, 0.37],
-    ];
-    cut(ear, fur, tri, 0.15, 0.073);
-    cut(
-      ear,
-      0xf5a6a0,
-      tri.map(([x, y]) => [x * 0.65, y * 0.68]),
-      0.02,
-      0.028,
-      0,
-      0.018,
-      0.15,
+// The plane pivots at the feet. Its unlit sRGB texture preserves the original colors.
+// The cup stays separate, so swapping a character never resets the drink.
+const portrait = group(body);
+const artMaterial = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+const art = add(portrait, new T.Mesh(new T.PlaneGeometry(1, 1), artMaterial));
+portrait.visible = false;
+art.renderOrder = 1;
+const tray = group(body);
+tray.scale.setScalar(1.32);
+const missing = new Set(),
+  images = new Map();
+let active = null,
+  switching = false,
+  swapStart = 0,
+  pending = null;
+
+// Decode just the selected image and its two neighbors. Browser caching handles revisits.
+function loadImage(animal) {
+  if (missing.has(animal.id)) return Promise.resolve(null);
+  if (!images.has(animal.id)) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = animal.image;
+    images.set(
+      animal.id,
+      img
+        .decode()
+        .then(() => img)
+        .catch(() => {
+          missing.add(animal.id);
+          return null;
+        }),
     );
-  } else {
-    const bunny = design.animal === 2;
-    wool(ball(ear, fur, 0, bunny ? 0.47 : 0.07, 0, 0.275, bunny ? 0.69 : 0.294, 0.208));
-    ball(ear, 0xf2a797, 0, bunny ? 0.54 : 0.086, 0.151, 0.151, bunny ? 0.47 : 0.174, 0.063);
   }
-  const eye = group(head, s * 0.338, 0.026, 0.748);
-  eyes.push(eye);
-  ball(eye, brown, 0, 0, 0, 0.065, 0.075, 0.046);
-  ball(eye, white, -0.017, 0.025, 0.043, 0.014);
-  const smile = line(head, brown, 0.016, [
-    [s * 0.338 - 0.064, 0.004, 0.76],
-    [s * 0.338, 0.063, 0.772],
-    [s * 0.338 + 0.064, 0.004, 0.76],
-  ]);
-  smiles.push(smile);
-  ball(head, pink, s * 0.51, -0.125, 0.664, 0.124, 0.066, 0.033).rotation.y = s * 0.54;
-  line(head, brown, 0.012, [
-    [0, -0.113, 0.858],
-    [s * 0.057, -0.156, 0.855],
-    [s * 0.107, -0.124, 0.849],
-  ]);
-  const foot = group(body, s * 0.523, 0.277, 0.445);
-  foot.rotation.z = -s * 0.23;
-  wool(ball(foot, fur, 0, 0, 0, 0.29, 0.282, 0.313));
-  ball(foot, 0xf3b2a1, 0, -0.025, 0.299, 0.112, 0.091, 0.018);
-  for (let j = -1; j <= 1; j++)
-    ball(foot, 0xf3b2a1, j * 0.078, 0.092 + 0.027 * (1 - Math.abs(j)), 0.283, 0.03);
+  return images.get(animal.id);
 }
-ball(head, cream, 0, -0.126, 0.76, 0.238, 0.166, 0.09);
-ball(head, design.animal === 0 ? brown : 0xb96261, 0, -0.074, 0.854, 0.055, 0.034, 0.026);
-// A slouchy Santa cap, with a rolled fleece brim and pompom.
-const hat = group(head, design.animal === 2 ? 0.14 : 0.035, design.animal === 2 ? 0.79 : 0.685, 0.11);
-hat.rotation.z = design.animal === 2 ? -0.23 : -0.11;
-if (design.animal === 2) hat.scale.setScalar(0.68);
-const hatGeo = new T.LatheGeometry(
-  new T.SplineCurve(
-    [
-      [0.66, 0],
-      [0.59, 0.24],
-      [0.4, 0.47],
-      [0.21, 0.57],
-      [0.115, 0.49],
-      [0.012, 0.35],
-    ].map((v) => new T.Vector2(...v)),
-  ).getPoints(44),
-  56,
-);
-const hp = hatGeo.attributes.position;
-for (let i = 0; i < hp.count; i++) {
-  const t = (i % 45) / 44;
-  hp.setX(i, hp.getX(i) + 0.94 * t * t);
+function neighbor(step) {
+  const i = animals.indexOf(active);
+  for (let n = 1; n < animals.length; n++) {
+    const a = animals[(i + step * n + animals.length) % animals.length];
+    if (!missing.has(a.id)) return a;
+  }
 }
-hatGeo.computeVertexNormals();
-wool(mesh(hat, hatGeo, red), 5000);
-const brim = mesh(hat, new T.TorusGeometry(0.625, 0.126, 18, 64), white);
-brim.rotation.x = PI / 2;
-brim.scale.y = 0.94;
-wool(brim, 5200);
-wool(ball(hat, white, 0.938, 0.33, 0, 0.196));
-const scarf = group(body, 0, 1.225, 0);
-wool(ball(scarf, 0xb82b3c, 0, 0, 0, 0.816, 0.165, 0.669));
-const tail = group(scarf, -0.63, -0.203, 0.414);
-tail.rotation.z = -0.26;
-ball(tail, red, 0, 0, 0, 0.123, 0.303, 0.078);
-for (const y of [-0.12, -0.19]) ball(tail, cream, 0, y, 0, 0.115 + (y + 0.12) * 0.29, 0.021, 0.075);
-const tray = group(body, 0, 1.064, 0.882);
-for (const s of [-1, 1]) {
-  wool(ball(tray, red, s * 0.556, -0.233, -0.286, 0.188, 0.196, 0.365)).rotation.y = -s * 0.5;
-  wool(ball(tray, fur, s * 0.393, -0.196, -0.025, 0.161, 0.16, 0.18));
+function preload() {
+  const keep = [active];
+  if (mode === 'coffee' && active) {
+    for (const step of [-1, 1]) {
+      const a = neighbor(step);
+      if (a) {
+        keep.push(a);
+        loadImage(a);
+      }
+    }
+  }
+  for (const id of images.keys()) if (!keep.some((a) => a?.id === id)) images.delete(id);
+}
+
+// Measure transparent margins at thumbnail size. Only the plane placement changes.
+// The source PNG itself is never cropped, recolored or redrawn.
+function bounds(img) {
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 128;
+  const ctx = probe.getContext('2d');
+  ctx.drawImage(img, 0, 0, 128, 128);
+  const pixels = ctx.getImageData(0, 0, 128, 128).data;
+  let left = 128,
+    right = 0,
+    top = 128,
+    bottom = 0;
+  for (let y = 0; y < 128; y++)
+    for (let x = 0; x < 128; x++) {
+      if (pixels[(y * 128 + x) * 4 + 3] < 12) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y + 1);
+    }
+  return right > left ? { left, right, top, bottom, pixels } : null;
+}
+// A faint cream fringe follows the PNG alpha, leaving opaque artwork untouched.
+artMaterial.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <map_fragment>',
+    `
+    vec4 ink=texture2D(map,vMapUv);
+    vec2 d=vec2(.003,0.);
+    float edge=(texture2D(map,vMapUv+d.xy).a+texture2D(map,vMapUv-d.xy).a+
+                texture2D(map,vMapUv+d.yx).a+texture2D(map,vMapUv-d.yx).a)*.065*(1.-ink.a);
+    diffuseColor=vec4((ink.rgb*ink.a+vec3(1.,.9,.78)*edge)/max(.00001,ink.a+edge),ink.a+edge);
+  `,
+  );
+};
+function showAnimal({ animal, img, box }) {
+  const { left, right, top, bottom } = box;
+  const aspect = img.naturalWidth / img.naturalHeight;
+  const scale = Math.min(2.48 / ((right - left) * aspect), 3.16 / (bottom - top));
+  const height = (bottom - top) * scale;
+  art.scale.set(128 * aspect * scale, 128 * scale, 1);
+  art.position.set((64 - (left + right) / 2) * aspect * scale, (bottom - 64) * scale, 0);
+  artMaterial.map?.dispose();
+  artMaterial.map = new T.Texture(img);
+  artMaterial.map.colorSpace = T.SRGBColorSpace;
+  artMaterial.map.needsUpdate = true;
+  artMaterial.needsUpdate = true;
+  art.userData.pixels = box.pixels;
+  active = animal;
+  design.animal = animal.id;
+  tray.userData.height = height;
+  portrait.visible = true;
+  canvas.setAttribute('aria-label', 'Christmas tree and character ' + animal.id + ' with coffee');
+  preload();
+}
+async function selectAnimal(step = 0) {
+  if (switching) return;
+  switching = true;
+  let animal = step ? neighbor(step) : animals.find((a) => a.id === design.animal);
+  while (animal) {
+    const img = await loadImage(animal);
+    const box = img && bounds(img);
+    if (box) {
+      const next = { animal, img, box };
+      if (step && !reduce) {
+        pending = next;
+        swapStart = now();
+        return; // animate() exchanges textures at the smallest point of the pop.
+      }
+      showAnimal(next);
+      if (step) changed = true;
+      break;
+    }
+    missing.add(animal.id);
+    if (mode === 'received') {
+      // Never substitute a different character in someone's postcard.
+      history.replaceState(null, '', location.pathname + location.search);
+      design = fresh();
+      setStar();
+      slots.forEach((_, j) => setSlot(j));
+      extras.forEach((o) => (o.visible = false));
+      enter('home');
+    }
+    const available = animals.filter((a) => !missing.has(a.id));
+    animal = step ? neighbor(step) : available[Math.floor(Math.random() * available.length)];
+  }
+  switching = false;
+  buildUI();
 }
 ball(tray, cream, 0, -0.485, 0, 0.563, 0.052, 0.477);
 const cupProfile = [
@@ -661,6 +730,7 @@ const steam = [-1, 1].map((s) => {
     [0, 0.238, 0],
   ]);
 });
+steam.forEach((o) => (o.renderOrder = 2));
 const hints = [tree, friend].map((p, i) => {
   const g = group(p, i ? 1.15 : -1.26, i ? 2.38 : 2.73, 0.4);
   glow(g, 0xffca54, 0, 0, 0, 0.59, 0.52);
@@ -672,6 +742,8 @@ const hints = [tree, friend].map((p, i) => {
 
 // Icon-only controls. Accessible names are available to keyboards and screen readers.
 const paths = {
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
   back: 'M19 12H5m7-7-7 7 7 7',
   send: 'M21 3 3 10l8 3 3 8 7-18Zm0 0L11 13',
   save: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
@@ -739,6 +811,7 @@ let reaction = -10,
   bounce = -10;
 const now = () => performance.now() / 1000;
 function enter(next) {
+  if (next === 'preview' && switching) return;
   if (next === 'preview') previous = mode;
   if (next !== 'preview' && mode !== 'preview') tab = 0;
   mode = next;
@@ -746,6 +819,8 @@ function enter(next) {
   canvas.style.cursor = '';
   document.body.className = card() ? 'card' : editing() ? 'edit' : '';
   buildUI();
+  if (active) preload();
+  if (card()) hints.forEach((g) => (g.visible = false));
   resize();
 }
 function back() {
@@ -795,11 +870,23 @@ function buildUI() {
     button(tools, 'Copy postcard link', svg('link'), copyCard);
   } else {
     if (editing()) button(tools, 'Back', svg('back'), back);
-    if (changed) button(tools, 'Preview postcard', svg('send'), () => enter('preview'));
+    if (changed && active) button(tools, 'Preview postcard', svg('send'), () => enter('preview'));
     if (mode === 'home') {
       button(targets, 'Decorate tree', '', () => enter('tree'));
       button(targets, 'Customize coffee', '', () => enter('coffee'));
     } else {
+      if (mode === 'coffee' && active && neighbor(1)) {
+        for (const step of [-1, 1]) {
+          const arrow = button(
+            targets,
+            step < 0 ? 'Previous character' : 'Next character',
+            svg(step < 0 ? 'left' : 'right'),
+            () => selectAnimal(step),
+          );
+          arrow.className = 'swap';
+          arrow.dataset.step = step;
+        }
+      }
       const categories =
         mode === 'tree'
           ? [
@@ -880,7 +967,12 @@ function hit(e) {
   }
   const hits = ray.intersectObjects(meshes, false);
   for (const h of hits) {
-    if (!h.object.isMesh) continue;
+    // Ignore transparent padding around the sticker when picking the character.
+    if (h.object === art) {
+      const x = Math.min(127, Math.floor(h.uv.x * 128));
+      const y = Math.min(127, Math.floor((1 - h.uv.y) * 128));
+      if (art.userData.pixels[(y * 128 + x) * 4 + 3] < 12) continue;
+    }
     for (let o = h.object; o; o = o.parent) {
       if (mode === 'tree' && o.userData.slot !== undefined) return o.userData.slot;
       if (mode === 'home' && (o === pine || o === body)) return o === pine ? 'tree' : 'coffee';
@@ -965,6 +1057,7 @@ function frame(v, aspect) {
   camera.left = -camera.right;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
+  body.quaternion.copy(camera.quaternion);
 }
 function screen(o, y = 0) {
   const q = o.localToWorld(new T.Vector3(0, y, 0)).project(camera);
@@ -1046,25 +1139,43 @@ function animate() {
     g.children[0].material.opacity = 0.52 * fade;
     g.scale.setScalar(fade * (0.81 + 0.19 * sin(t * 2 + i)));
   });
-  const happy = age < 1.32,
-    phase = t % 9;
-  const sip = reduce
-    ? 0
-    : Math.pow(Math.max(0, cos((phase - 5) * 1.7)), 2) * (Math.abs(phase - 5) < 1 ? 1 : 0);
-  body.scale.y = 1 + 0.009 * sin(t * 2);
-  head.rotation.z =
-    0.04 * sin(t * 0.94) + (happy && !reduce ? 0.09 * sin(age * 12) * (1 - age / 1.32) : 0);
-  head.rotation.x = 0.065 * sip;
-  body.rotation.y = -0.095 + 0.018 * sin(t * 0.74);
-  tray.position.y = 1.064 + 0.64 * sip;
-  tray.position.z = 0.882 + 0.184 * sip;
-  tray.rotation.x = 0.075 + 0.115 * sip;
-  const blink = 1 - 0.95 * Math.exp(-Math.pow((((t + 1) % 4.1) - 2) / 0.075, 2));
-  eyes.forEach((o, i) => {
-    o.visible = !happy && sip < 0.86;
-    o.scale.y = blink;
-    smiles[i].visible = !o.visible;
-  });
+  // Camera-facing artwork, with all motion anchored at the feet.
+  const breath = sin(t * 1.8),
+    bob = sin(t * 2.4);
+  const happy = reduce ? 0 : sin(PI * clamp(age / 0.65, 0, 1));
+  const hopIdle = reduce ? 0 : Math.max(0, 1 - Math.abs((t % 14) - 10) / 0.38);
+  body.position.y += 0.105 * happy + 0.066 * hopIdle * hopIdle;
+  const phase = t % 9;
+  const sip = reduce ? 0 : Math.max(0, cos((phase - 5) * 1.7)) ** 2 * (Math.abs(phase - 5) < 1 ? 1 : 0);
+  let size = 1;
+  if (swapStart) {
+    const u = clamp((time - swapStart) / 0.46, 0, 1);
+    if (u < 0.38) size = 1 - (u / 0.38) ** 2;
+    else {
+      if (pending) {
+        showAnimal(pending);
+        pending = null;
+        changed = true;
+      }
+      const v = (u - 0.38) / 0.62 - 1;
+      size = 1 + 2.7 * v ** 3 + 1.7 * v ** 2;
+    }
+    if (u === 1) {
+      swapStart = 0;
+      switching = false;
+      buildUI();
+    }
+  }
+  portrait.scale.set(size * (1 - 0.009 * breath), size * (1 + 0.012 * breath + 0.005 * bob), 1);
+  portrait.rotation.z = 0.018 * sin(t * 0.9) + 0.036 * happy;
+  const [dx, dy] = active?.cup || [0, 0];
+  const h = tray.userData.height || 0;
+  tray.position.set(
+    dx - 0.012 * sin(t * 0.9),
+    active ? h * 0.34 + dy + 0.014 * breath + 0.15 * h * sip : 0.69,
+    0.86,
+  );
+  tray.rotation.x = view.angle + 0.075 + 0.115 * sip;
   steam.forEach((o, i) => {
     const u = (t * 0.42 + i * 0.5 + 0.18) % 1;
     o.position.set((i - 0.5) * 0.15 + 0.022 * sin(7 * u), 0.052 + u * 0.38, 0.085);
@@ -1078,6 +1189,14 @@ function animate() {
   }
   draw(t, canvas.width);
   [...$('#targets').children].forEach((b, i) => {
+    if (b.dataset.step) {
+      const q = screen(body, 1.56);
+      const margin = matchMedia('(max-height:520px) and (orientation:landscape)').matches ? 139 : 28;
+      const x = q.x + Number(b.dataset.step) * ((1.38 * height) / view.h + 18);
+      b.style.left = clamp(x, 28, width - margin) - 24 + 'px';
+      b.style.top = q.y - 24 + 'px';
+      return;
+    }
     const home = mode === 'home',
       o = home ? (i ? body : pine) : placed[b.dataset.slot];
     const q = screen(o, home ? 1.6 : 0);
@@ -1086,6 +1205,7 @@ function animate() {
   });
 }
 enter(mode);
+selectAnimal();
 renderer.setAnimationLoop(animate);
 
 // Composite the transparent Three.js frame onto paper, without any controls.

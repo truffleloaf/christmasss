@@ -194,3 +194,9 @@ img {
 .card #tools {
   bottom: max(var(--bottom), calc(50% - min(34.5vw, 337.5px) - 36px));
 }
+
+/* Character navigation appears only while customizing coffee. */
+#targets button.swap {
+  opacity: 1;
+  pointer-events: auto;
+}
